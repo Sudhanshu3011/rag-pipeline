@@ -9,6 +9,9 @@ wheels/
 # Virtual environments
 .venv
 
+# Enviroment Variables
+.env
+
 app/scripts/
 app/pdf/
-
+storage/
