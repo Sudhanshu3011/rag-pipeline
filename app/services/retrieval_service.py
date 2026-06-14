@@ -11,10 +11,8 @@ logger = get_logger(__name__)
 class RetrievalService:
     def __init__(
         self,
-        documents: List[Document] = None,
         top_k: int = 5,
         dense_weight: float = 0.7,
-        encoder_path: str = None,
     ):
         self.embedding_service = EmbeddingService()
         self.sparse_embedding_service = SparseEmbeddingService()
@@ -44,14 +42,12 @@ class RetrievalService:
         dense_vector = None
         sparse_vector = None
 
-        # 1. Generate dense vector if needed
+        # Generate dense vector if needed
         if mode in ("dense", "hybrid"):
             logger.info("Generating query embedding")
             dense_vector = self.embedding_service.embed_query(query)
         elif mode == "sparse":
-            # Pinecone requires a dense vector even for sparse-only queries on a dense index.
-            # Generate a dummy zero vector of the correct dimension to satisfy the requirement
-            # without affecting the ranking (since dot product score will be 0.0).
+
             dimension = 512
             try:
                 dimension = len(self.embedding_service.embed_query("dimension_check"))
@@ -59,12 +55,12 @@ class RetrievalService:
                 pass
             dense_vector = [0.0] * dimension
 
-        # 2. Generate sparse vector if needed
+        # Generate sparse vector if needed
         if mode in ("sparse", "hybrid"):
             logger.info("Generating query sparse vector")
             sparse_vector = self.sparse_embedding_service.embed_query(query)
 
-        # 3. Scale vectors if hybrid (applying alpha parameter scaling)
+        # Scale vectors if hybrid (applying alpha parameter scaling)
         if mode == "hybrid" and dense_vector is not None and sparse_vector is not None:
             alpha = self.dense_weight
             dense_vector = [v * alpha for v in dense_vector]
@@ -73,7 +69,7 @@ class RetrievalService:
                 "values": [v * (1.0 - alpha) for v in sparse_vector["values"]],
             }
 
-        # 4. Query Pinecone namespace
+        # Query Pinecone namespace
         response = self.pinecone_repository.query_vectors(
             vector=dense_vector,
             sparse_vector=sparse_vector,

@@ -19,7 +19,14 @@ def preprocess_documents(
         text = unicodedata.normalize("NFKC", text)
 
         # Remove non-printable control characters, keeping newlines, carriage returns, and tabs
-        text = "".join(ch for ch in text if ch == "\n" or ch == "\r" or ch == "\t" or unicodedata.category(ch)[0] != "C")
+        text = "".join(
+            ch
+            for ch in text
+            if ch == "\n"
+            or ch == "\r"
+            or ch == "\t"
+            or unicodedata.category(ch)[0] != "C"
+        )
 
         # Collapse duplicate dots
         text = re.sub(r"\.{2,}", ".", text)

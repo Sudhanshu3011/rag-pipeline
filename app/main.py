@@ -10,7 +10,7 @@ logger = get_logger(__name__)
 app = FastAPI(
     title="RAG Pipeline API",
     description="FastAPI service for RAG document uploads and retrieval with LangSmith Runnable tracing.",
-    version="0.1.0"
+    version="0.1.0",
 )
 
 # CORS Setup
@@ -33,5 +33,6 @@ async def root():
     return {
         "message": "Welcome to the RAG Pipeline API. Swagger UI available at /docs, ReDoc at /redoc."
     }
+
 
 logger.info("FastAPI service startup configuration complete.")

@@ -1,55 +1,95 @@
 import os
 import shutil
 import tempfile
-from fastapi import APIRouter, UploadFile, File, HTTPException
+from fastapi import APIRouter, UploadFile, File, HTTPException, status
 from app.services.ingestion_service import IngestionService
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
 router = APIRouter()
 
+MAX_FILE_SIZE = 20 * 1024 * 1024
+
 
 @router.post("/upload")
-async def upload_file(
-    file: UploadFile = File(...)
-):
+def upload_file(file: UploadFile = File(...)):
     """
-    Upload a PDF document. Generates a unique document_id namespace and ingests the document.
+    Upload a document (PDF, TXT, or DOCX). Enforces size/MIME limits, generates a unique
+    document_id namespace, and processes ingestion in a non-blocking worker thread.
     """
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+    # Validate File Format & MIME type
+    filename_lower = file.filename.lower()
+    ext = os.path.splitext(filename_lower)[1]
+    
+    allowed_mime_types = {
+        ".pdf": ["application/pdf"],
+        ".txt": ["text/plain", "application/octet-stream"],
+        ".docx": [
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/octet-stream"
+        ]
+    }
+    
+    if ext not in allowed_mime_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file format '{ext}'. Supported formats: {', '.join(allowed_mime_types.keys())}",
+        )
+        
+    content_type_base = file.content_type.split(";")[0].strip() if file.content_type else ""
+    if content_type_base not in allowed_mime_types[ext]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid MIME type '{file.content_type}' for {ext} file.",
+        )
 
-    # Use system temporary file to ensure deployment readiness (e.g. serverless /tmp)
-    # PyPDFLoader needs a file path on disk, so we write to a temporary file.
-    temp_file = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+    # Prevent Disk exhaustion (Payload Too Large)
+    if file.size and file.size > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_413_PAYLOAD_TOO_LARGE,
+            detail=f"File too large. Maximum allowed size is {MAX_FILE_SIZE // (1024 * 1024)}MB.",
+        )
+
+    temp_file = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
     temp_file_path = temp_file.name
 
     try:
-        # Save upload payload stream directly to the temp file
-        shutil.copyfileobj(file.file, temp_file)
-        temp_file.close()  # Close the file handle so that loader can open it on Windows
+        # Securely copy stream and guarantee file handle closure
+        try:
+            shutil.copyfileobj(file.file, temp_file)
+        finally:
+            temp_file.close()
 
-        logger.info("Saved upload payload to system temp file: %s. Triggering ingestion...", temp_file_path)
+        logger.info(
+            "Saved upload payload to system temp file: %s. Triggering ingestion...",
+            temp_file_path,
+        )
         ingestion = IngestionService()
         final_doc_id = ingestion.ingest_document(
-            temp_file_path,
-            original_filename=file.filename
+            temp_file_path, original_filename=file.filename
         )
 
         return {
             "filename": file.filename,
             "status": "success",
             "document_id": final_doc_id,
-            "message": "File uploaded, chunked, embedded, and stored successfully."
+            "message": "File uploaded, chunked, embedded, and stored successfully.",
         }
     except Exception as e:
         logger.exception("Ingestion failed for file %s", file.filename)
-        raise HTTPException(status_code=500, detail=f"Ingestion failed: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Ingestion failed: {str(e)}",
+        )
     finally:
-        # Ensure cleanup of the temporary file in all cases
+        # Clean up temporary files safely
         if os.path.exists(temp_file_path):
             try:
                 os.remove(temp_file_path)
                 logger.info("Cleaned up system temporary file: %s", temp_file_path)
             except Exception as ex:
-                logger.warning("Could not delete system temporary file %s: %s", temp_file_path, ex)
+                logger.warning(
+                    "Could not delete system temporary file %s: %s",
+                    temp_file_path,
+                    ex,
+                )

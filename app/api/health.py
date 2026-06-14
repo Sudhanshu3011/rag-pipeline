@@ -21,15 +21,12 @@ async def health_check():
             "pinecone": {
                 "connected": True,
                 "total_vector_count": total_vectors,
-                "document_ids": document_ids
-            }
+                "document_ids": document_ids,
+            },
         }
     except Exception as e:
         logger.error("Health check failed - Pinecone unreachable: %s", e)
         return {
             "status": "unhealthy",
-            "pinecone": {
-                "connected": False,
-                "error": str(e)
-            }
+            "pinecone": {"connected": False, "error": str(e)},
         }

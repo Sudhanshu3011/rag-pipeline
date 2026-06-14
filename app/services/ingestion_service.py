@@ -27,8 +27,7 @@ class IngestionService:
         original_filename: str = None,
     ) -> str:
         """
-        Ingest a document by chunking, generating dense and sparse embeddings,
-        saving the document-specific BM25 encoder, and storing the vectors in Pinecone under the document's namespace.
+        Ingest a document by chunking, generating dense and sparse embeddings.
         """
 
         if not document_id:

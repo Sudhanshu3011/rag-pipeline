@@ -54,7 +54,6 @@ class ChatResponse(BaseModel):
     citations: List[CitationInfo]
 
 
-
 # Lazy load the LLM instance to keep startup fast
 llm = None
 
@@ -74,10 +73,7 @@ def get_llm() -> ChatGroq:
     return llm
 
 
-# Define the LangChain RAG pipeline Runnable.
-# Wrapping the retrieval and generation logic inside a RunnableLambda ensures
-# that the parent run logs and all sub-run logs (Retrieval and LLM calls) are
-# automatically formatted and tracked inside LangSmith.
+# Wrapping the retrieval and generation logic inside a RunnableLambda
 def run_rag_pipeline(input_data):
     from langchain_core.output_parsers import StrOutputParser
     from langchain_core.prompts import ChatPromptTemplate
@@ -86,47 +82,53 @@ def run_rag_pipeline(input_data):
     document_id = input_data["document_id"]
     mode = input_data.get("mode", "hybrid")
 
-    # 1. Retrieve the relevant context segments
+    # Retrieve the relevant context segments
     docs = get_retrieval_service().retrieve(
         query=query, document_id=document_id, mode=mode
     )
 
-    # 2. Construct context block and build citation references
+    # Construct context block and build citation references
     document_prompt = PromptTemplate.from_template(
         "[{source_number}]\nSource: {file_name}\nPage: {page}\n\n{page_content}"
     )
 
     context_parts = []
     citations_list = []
-    
+
     for i, doc in enumerate(docs, start=1):
-        source_name = doc.metadata.get("file_name") or doc.metadata.get("source") or "Unknown Source"
+        source_name = (
+            doc.metadata.get("file_name")
+            or doc.metadata.get("source")
+            or "Unknown Source"
+        )
         source_basename = os.path.basename(source_name)
         page = doc.metadata.get("page")
         page_val = int(page) + 1 if page is not None else None
         chunk_id = doc.metadata.get("chunk_id")
-        
-        citations_list.append({
-            "number": i,
-            "source": source_basename,
-            "page": page_val,
-            "chunk_id": chunk_id
-        })
-        
+
+        citations_list.append(
+            {
+                "number": i,
+                "source": source_basename,
+                "page": page_val,
+                "chunk_id": chunk_id,
+            }
+        )
+
         temp_doc = Document(
             page_content=doc.page_content,
             metadata={
                 **doc.metadata,
                 "source_number": i,
                 "file_name": source_basename,
-                "page": page_val if page_val is not None else "N/A"
-            }
+                "page": page_val if page_val is not None else "N/A",
+            },
         )
         context_parts.append(format_document(temp_doc, document_prompt))
-    
+
     context = "\n\n".join(context_parts)
 
-    # 3. Format prompt
+    # Format prompt
     prompt = ChatPromptTemplate.from_messages(
         [
             (
@@ -139,7 +141,7 @@ def run_rag_pipeline(input_data):
         ]
     )
 
-    # 4. Invoke LLM and extract string output
+    # Invoke LLM and extract string output
     chain = prompt | get_llm() | StrOutputParser()
     answer = chain.invoke({"context": context, "query": query})
 
@@ -163,7 +165,7 @@ async def chat_retrieve(request: ChatRequest):
             request.mode,
         )
 
-        # Invoke the Runnable. This will create a trace in LangSmith automatically.
+        # Invoke the Runnable
         result = rag_runnable.invoke(
             {
                 "query": request.query,

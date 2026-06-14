@@ -38,21 +38,21 @@ flowchart TD
 
 ## 🛠️ Key Components & Services
 
-### 1. Ingestion Service ([ingestion_service.py](file:///c:/Users/kumar/OneDrive/Desktop/My_projects/rag-pipeline/app/services/ingestion_service.py))
+### 1. Ingestion Service ([ingestion_service.py](app/services/ingestion_service.py))
 Responsible for processing raw document files and indexing them.
 *   **Loading & Processing**: Documents are read via LangChain loaders (`PyPDFLoader`, `Docx2txtLoader`, `TextLoader`), sanitized, and split using `RecursiveCharacterTextSplitter`.
 *   **Dense Embeddings**: Generated locally using a SentenceTransformers model (`sentence-transformers/all-MiniLM-L6-v2`) to capture deep semantic meanings.
 *   **Sparse Embeddings**: Offloaded to **Pinecone's Hosted Inference API** utilizing the `pinecone-sparse-english-v0` model. This yields highly precise token-importance scores for lexical matching without requiring local statistical fitting or dumping configuration state files to disk.
 *   **Vector Storage**: Uploads dense-sparse vectors to Pinecone under a unique `document_id` namespace, keeping document scopes isolated.
 
-### 2. Retrieval Service ([retrieval_service.py](file:///c:/Users/kumar/OneDrive/Desktop/My_projects/rag-pipeline/app/services/retrieval_service.py))
+### 2. Retrieval Service ([retrieval_service.py](app/services/retrieval_service.py))
 Queries Pinecone indexes using one of three modes:
 *   **Dense Mode**: Core semantic search using local dense query embeddings.
 *   **Sparse Mode**: Lexical keyword matching using Pinecone inference sparse query vectors.
 *   **Hybrid Mode**: Convex scaling combining both dense and sparse vectors utilizing a configurable `dense_weight` ($\alpha$) parameter:
     $$\text{Score} = \alpha \cdot \text{DenseScore} + (1 - \alpha) \cdot \text{SparseScore}$$
 
-### 3. Generation & Citation System ([chat.py](file:///c:/Users/kumar/OneDrive/Desktop/My_projects/rag-pipeline/app/api/chat.py))
+### 3. Generation & Citation System ([chat.py](app/api/chat.py))
 *   **Prompt Formatting**: Context documents are structured using LangChain's `PromptTemplate` and `format_document` in the following strict format:
     ```markdown
     [{source_number}]
