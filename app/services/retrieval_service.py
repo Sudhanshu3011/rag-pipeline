@@ -1,8 +1,8 @@
-from typing import List, Any
+from typing import List
 from langchain_core.documents import Document
 
-from app.utils.embeddings import EmbeddingService, SparseEmbeddingService
-from app.repositories.pinecone_repository import PineconeRepository
+from app.utils.embeddings import EmbeddingService
+from app.repositories.local_repository import LocalRepository
 from app.core.logger import get_logger
 
 logger = get_logger(__name__)
@@ -12,74 +12,36 @@ class RetrievalService:
     def __init__(
         self,
         top_k: int = 5,
-        dense_weight: float = 0.7,
     ):
         self.embedding_service = EmbeddingService()
-        self.sparse_embedding_service = SparseEmbeddingService()
-        self.pinecone_repository = PineconeRepository()
+        self.local_repository = LocalRepository()
         self.top_k = top_k
-        self.dense_weight = dense_weight
 
     def retrieve(
-        self, query: str, document_id: str, mode: str = "hybrid"
+        self, query: str, document_id: str
     ) -> List[Document]:
         """
-        Retrieve relevant documents scoped to a specific document_id (Pinecone namespace).
+        Retrieve relevant documents scoped to a specific document_id from the local FAISS index.
         """
         if not document_id:
             raise ValueError(
                 "document_id must be provided to isolate retrieval context"
             )
 
-        mode = mode.lower()
         logger.info(
-            "Performing retrieval for document '%s' with mode '%s' for query: '%s'",
+            "Performing dense vector retrieval for document '%s' for query: '%s'",
             document_id,
-            mode,
             query,
         )
 
-        dense_vector = None
-        sparse_vector = None
+        try:
+            faiss_index = self.local_repository.load_faiss_index(
+                document_id, self.embedding_service
+            )
+            logger.info("Querying local FAISS index for k=%d", self.top_k)
+            dense_docs = faiss_index.similarity_search(query, k=self.top_k)
+            return dense_docs
+        except Exception as e:
+            logger.error("FAISS retrieval failed: %s", e)
+            raise
 
-        # Generate dense vector if needed
-        if mode in ("dense", "hybrid"):
-            logger.info("Generating query embedding")
-            dense_vector = self.embedding_service.embed_query(query)
-        elif mode == "sparse":
-
-            dimension = 512
-            try:
-                dimension = len(self.embedding_service.embed_query("dimension_check"))
-            except Exception:
-                pass
-            dense_vector = [0.0] * dimension
-
-        # Generate sparse vector if needed
-        if mode in ("sparse", "hybrid"):
-            logger.info("Generating query sparse vector")
-            sparse_vector = self.sparse_embedding_service.embed_query(query)
-
-        # Scale vectors if hybrid (applying alpha parameter scaling)
-        if mode == "hybrid" and dense_vector is not None and sparse_vector is not None:
-            alpha = self.dense_weight
-            dense_vector = [v * alpha for v in dense_vector]
-            sparse_vector = {
-                "indices": sparse_vector["indices"],
-                "values": [v * (1.0 - alpha) for v in sparse_vector["values"]],
-            }
-
-        # Query Pinecone namespace
-        response = self.pinecone_repository.query_vectors(
-            vector=dense_vector,
-            sparse_vector=sparse_vector,
-            top_k=self.top_k,
-            namespace=document_id,
-        )
-
-        docs = []
-        for match in response.get("matches", []):
-            metadata = match.get("metadata", {})
-            text = metadata.pop("text", "")
-            docs.append(Document(page_content=text, metadata=metadata))
-        return docs

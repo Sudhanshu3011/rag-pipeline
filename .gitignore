@@ -14,4 +14,4 @@ wheels/
 
 app/scripts/
 app/pdf/
-storage/
+data/

@@ -6,8 +6,7 @@ load_dotenv(override=True)
 
 class Settings:
     GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
-    PINECONE_API_KEY: str = os.getenv("PINECONE_API_KEY", "")
-    PINECONE_INDEX_NAME: str = os.getenv("PINECONE_INDEX_NAME", "")
+    LOCAL_DB_DIR: str = os.getenv("LOCAL_DB_DIR", "data")
     GROQ_LLM_MODEL: str = os.getenv(
         "GROQ_LLM_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct"
     )

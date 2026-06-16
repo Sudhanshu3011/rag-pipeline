@@ -3,7 +3,8 @@ from pydantic import BaseModel
 import os
 from typing import List, Dict, Any
 from langchain_core.runnables import RunnableLambda
-from langchain_core.prompts import PromptTemplate, format_document
+from langchain_core.prompts import ChatPromptTemplate, PromptTemplate, format_document
+from langchain_core.output_parsers import StrOutputParser
 from langchain_core.documents import Document
 from langchain_groq import ChatGroq
 from app.services.retrieval_service import RetrievalService
@@ -30,7 +31,6 @@ def get_retrieval_service() -> RetrievalService:
 class ChatRequest(BaseModel):
     query: str
     document_id: str
-    mode: str = "hybrid"
 
 
 class DocumentResponse(BaseModel):
@@ -48,7 +48,6 @@ class CitationInfo(BaseModel):
 class ChatResponse(BaseModel):
     query: str
     document_id: str
-    mode: str
     answer: str
     documents: List[DocumentResponse]
     citations: List[CitationInfo]
@@ -75,17 +74,12 @@ def get_llm() -> ChatGroq:
 
 # Wrapping the retrieval and generation logic inside a RunnableLambda
 def run_rag_pipeline(input_data):
-    from langchain_core.output_parsers import StrOutputParser
-    from langchain_core.prompts import ChatPromptTemplate
 
     query = input_data["query"]
     document_id = input_data["document_id"]
-    mode = input_data.get("mode", "hybrid")
 
     # Retrieve the relevant context segments
-    docs = get_retrieval_service().retrieve(
-        query=query, document_id=document_id, mode=mode
-    )
+    docs = get_retrieval_service().retrieve(query=query, document_id=document_id)
 
     # Construct context block and build citation references
     document_prompt = PromptTemplate.from_template(
@@ -159,10 +153,9 @@ async def chat_retrieve(request: ChatRequest):
     """
     try:
         logger.info(
-            "Received chat request for query: '%s', document_id: '%s', mode: '%s'",
+            "Received chat request for query: '%s', document_id: '%s'",
             request.query,
             request.document_id,
-            request.mode,
         )
 
         # Invoke the Runnable
@@ -170,7 +163,6 @@ async def chat_retrieve(request: ChatRequest):
             {
                 "query": request.query,
                 "document_id": request.document_id,
-                "mode": request.mode,
             }
         )
 
@@ -182,7 +174,6 @@ async def chat_retrieve(request: ChatRequest):
         return ChatResponse(
             query=request.query,
             document_id=request.document_id,
-            mode=request.mode,
             answer=result["answer"],
             documents=response_docs,
             citations=result["citations"],

@@ -4,6 +4,7 @@ import tempfile
 from fastapi import APIRouter, UploadFile, File, HTTPException, status
 from app.services.ingestion_service import IngestionService
 from app.core.logger import get_logger
+from app.core.exceptions import VectorStoreError
 
 logger = get_logger(__name__)
 router = APIRouter()
@@ -93,3 +94,52 @@ def upload_file(file: UploadFile = File(...)):
                     temp_file_path,
                     ex,
                 )
+
+
+@router.get("/documents")
+def list_documents():
+    """
+    Get a list of all ingested documents.
+    """
+    try:
+        from app.repositories.local_repository import LocalRepository
+        repository = LocalRepository()
+        return repository.list_documents()
+    except Exception as e:
+        logger.exception("Failed to retrieve document list")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to retrieve document list: {str(e)}",
+        )
+
+
+@router.delete("/documents/{document_id}")
+def delete_document(document_id: str):
+    """
+    Delete an ingested document and its index directory.
+    """
+    try:
+        from app.repositories.local_repository import LocalRepository
+        repository = LocalRepository()
+        repository.delete_document(document_id)
+        return {
+            "status": "success",
+            "message": f"Document '{document_id}' deleted successfully.",
+        }
+    except VectorStoreError as e:
+        if "not found" in str(e):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=str(e),
+            )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e),
+        )
+    except Exception as e:
+        logger.exception("Failed to delete document '%s'", document_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to delete document: {str(e)}",
+        )
+
