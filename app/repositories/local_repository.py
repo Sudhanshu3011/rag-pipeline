@@ -30,7 +30,9 @@ class LocalRepository:
         try:
             doc_dir = self._get_document_dir(document_id)
             os.makedirs(doc_dir, exist_ok=True)
-            logger.info("Saving indices for document '%s' in '%s'", document_id, doc_dir)
+            logger.info(
+                "Saving indices for document '%s' in '%s'", document_id, doc_dir
+            )
 
             # Build and save FAISS index
             logger.info("Building FAISS index for %d chunks", len(documents))
@@ -41,7 +43,11 @@ class LocalRepository:
 
             # Save metadata file
             metadata_path = os.path.join(doc_dir, "metadata.json")
-            file_name = documents[0].metadata.get("file_name", "Unknown") if documents else "Unknown"
+            file_name = (
+                documents[0].metadata.get("file_name", "Unknown")
+                if documents
+                else "Unknown"
+            )
             with open(metadata_path, "w", encoding="utf-8") as f:
                 json.dump(
                     {
@@ -56,7 +62,9 @@ class LocalRepository:
             logger.info("Successfully saved metadata to '%s'", metadata_path)
 
         except Exception as e:
-            logger.exception("Failed to save local indices for document '%s'", document_id)
+            logger.exception(
+                "Failed to save local indices for document '%s'", document_id
+            )
             raise VectorStoreError(f"Local storage save failed: {str(e)}") from e
 
     def load_faiss_index(self, document_id: str, embedding_service) -> FAISS:
@@ -66,7 +74,9 @@ class LocalRepository:
         doc_dir = self._get_document_dir(document_id)
         faiss_path = os.path.join(doc_dir, "faiss")
         if not os.path.exists(faiss_path):
-            raise VectorStoreError(f"FAISS index not found for document_id '{document_id}'")
+            raise VectorStoreError(
+                f"FAISS index not found for document_id '{document_id}'"
+            )
 
         try:
             logger.info("Loading FAISS index from '%s'", faiss_path)
@@ -76,23 +86,10 @@ class LocalRepository:
                 allow_dangerous_deserialization=True,
             )
         except Exception as e:
-            logger.exception("Failed to load FAISS index for document '%s'", document_id)
+            logger.exception(
+                "Failed to load FAISS index for document '%s'", document_id
+            )
             raise VectorStoreError(f"Failed to load FAISS index: {str(e)}") from e
-
-    def delete_document(self, document_id: str):
-        """
-        Deletes the document directory (index, metadata, etc.) for the given document_id.
-        """
-        doc_dir = self._get_document_dir(document_id)
-        if not os.path.exists(doc_dir):
-            raise VectorStoreError(f"Document index not found for document_id '{document_id}'")
-        try:
-            import shutil
-            shutil.rmtree(doc_dir)
-            logger.info("Successfully deleted index files for document '%s'", document_id)
-        except Exception as e:
-            logger.exception("Failed to delete local index directory for document '%s'", document_id)
-            raise VectorStoreError(f"Failed to delete document folder: {str(e)}") from e
 
     def list_documents(self) -> List[dict]:
         """
@@ -113,4 +110,3 @@ class LocalRepository:
                 except Exception as e:
                     logger.warning("Failed to read metadata for %s: %s", name, e)
         return documents
-

@@ -21,23 +21,25 @@ def upload_file(file: UploadFile = File(...)):
     # Validate File Format & MIME type
     filename_lower = file.filename.lower()
     ext = os.path.splitext(filename_lower)[1]
-    
+
     allowed_mime_types = {
         ".pdf": ["application/pdf"],
         ".txt": ["text/plain", "application/octet-stream"],
         ".docx": [
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/octet-stream"
-        ]
+            "application/octet-stream",
+        ],
     }
-    
+
     if ext not in allowed_mime_types:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported file format '{ext}'. Supported formats: {', '.join(allowed_mime_types.keys())}",
         )
-        
-    content_type_base = file.content_type.split(";")[0].strip() if file.content_type else ""
+
+    content_type_base = (
+        file.content_type.split(";")[0].strip() if file.content_type else ""
+    )
     if content_type_base not in allowed_mime_types[ext]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -103,6 +105,7 @@ def list_documents():
     """
     try:
         from app.repositories.local_repository import LocalRepository
+
         repository = LocalRepository()
         return repository.list_documents()
     except Exception as e:
@@ -113,33 +116,32 @@ def list_documents():
         )
 
 
-@router.delete("/documents/{document_id}")
-def delete_document(document_id: str):
-    """
-    Delete an ingested document and its index directory.
-    """
-    try:
-        from app.repositories.local_repository import LocalRepository
-        repository = LocalRepository()
-        repository.delete_document(document_id)
-        return {
-            "status": "success",
-            "message": f"Document '{document_id}' deleted successfully.",
-        }
-    except VectorStoreError as e:
-        if "not found" in str(e):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=str(e),
-            )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
-        )
-    except Exception as e:
-        logger.exception("Failed to delete document '%s'", document_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to delete document: {str(e)}",
-        )
-
+# @router.delete("/documents/{document_id}")
+# def delete_document(document_id: str):
+#     """
+#     Delete an ingested document and its index directory.
+#     """
+#     try:
+#         from app.repositories.local_repository import LocalRepository
+#         repository = LocalRepository()
+#         repository.delete_document(document_id)
+#         return {
+#             "status": "success",
+#             "message": f"Document '{document_id}' deleted successfully.",
+#         }
+#     except VectorStoreError as e:
+#         if "not found" in str(e):
+#             raise HTTPException(
+#                 status_code=status.HTTP_404_NOT_FOUND,
+#                 detail=str(e),
+#             )
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail=str(e),
+#         )
+#     except Exception as e:
+#         logger.exception("Failed to delete document '%s'", document_id)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail=f"Failed to delete document: {str(e)}",
+#         )
